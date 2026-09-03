@@ -3,28 +3,42 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>FastCally — видеозвонки</title>
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>fastcally — видеозвонки</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="notification" class="notification" role="alert"></div>
-  <main class="card">
-    <section id="setup-screen" class="screen active">
-      <h1>FastCally</h1><p class="subtitle">Видеозвонки без регистрации</p>
-      <button id="create-button" class="primary-button">Создать звонок</button>
-      <div class="divider"><span>или</span></div>
-      <label for="code-input">Введите код собеседника</label>
-      <input id="code-input" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="one-time-code">
-      <button id="join-button" class="secondary-button">Войти</button>
+  <main class="app-shell">
+    <section id="setup-screen" class="screen active" aria-labelledby="brand-name">
+      <div class="brand-mark"><span class="brand-dot"></span><h1 id="brand-name">fastcally</h1></div>
+      <p class="subtitle">видеозвонки без регистрации</p>
+      <div class="setup-content">
+        <button id="create-button" class="action-button primary-button" type="button"><i data-lucide="video"></i><span>Создать звонок</span></button>
+        <div class="divider"><span>или</span></div>
+        <label for="code-input">Код собеседника</label>
+        <div class="code-field"><i data-lucide="log-in"></i><input id="code-input" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="one-time-code" aria-label="Четырёхзначный код"></div>
+        <button id="join-button" class="action-button join-button" type="button"><span>Подключиться</span><i data-lucide="arrow-up-right"></i></button>
+      </div>
+      <p class="privacy-note"><i data-lucide="shield-check"></i>Приватно · быстро · без аккаунта</p>
     </section>
-    <section id="waiting-screen" class="screen">
-      <h2>Ожидание собеседника...</h2><p>Отправьте этот код собеседнику</p>
-      <div id="session-code" class="session-code"></div>
-      <button id="cancel-button" class="secondary-button">Отменить</button>
+    <section id="waiting-screen" class="screen waiting-screen" aria-labelledby="waiting-title">
+      <div class="waiting-icon"><i data-lucide="users"></i><span class="pulse-dot"></span></div>
+      <p class="eyebrow">Сессия создана</p><h2 id="waiting-title">Ждём собеседника<span class="loading-dots">...</span></h2>
+      <p class="muted-copy">Отправьте этот код человеку,<br>с которым хотите поговорить</p>
+      <div id="session-code" class="session-code" aria-label="Код сессии"></div>
+      <button id="cancel-button" class="text-button" type="button"><i data-lucide="x"></i><span>Отменить звонок</span></button>
     </section>
-    <section id="call-screen" class="screen call-screen">
-      <div class="video-area"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay playsinline muted></video><div id="video-placeholder">Ожидание видео...</div></div>
-      <div class="controls"><button id="mic-button" class="control-button" aria-label="Микрофон">🎤</button><button id="camera-button" class="control-button" aria-label="Камера">📹</button><button id="hangup-button" class="control-button hangup" aria-label="Положить трубку">📞</button></div>
+    <section id="call-screen" class="screen call-screen" aria-label="Видеозвонок">
+      <div class="call-topbar"><span class="live-indicator"><span></span>В эфире</span><span class="secure-label"><i data-lucide="lock"></i>Защищено</span></div>
+      <div class="video-area"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay playsinline muted></video><div id="video-placeholder"><i data-lucide="video-off"></i><span>Ожидание видео...</span></div></div>
+      <div class="controls"><button id="mic-button" class="control-button" type="button" aria-label="Микрофон"><i data-lucide="mic"></i><span class="control-label">Микрофон</span></button><button id="camera-button" class="control-button" type="button" aria-label="Камера"><i data-lucide="video"></i><span class="control-label">Камера</span></button><button id="hangup-button" class="control-button hangup" type="button" aria-label="Завершить звонок"><i data-lucide="phone-off"></i><span class="control-label">Завершить</span></button></div>
     </section>
   </main>
   <script src="/socket.io/socket.io.js"></script><script src="client.js"></script>

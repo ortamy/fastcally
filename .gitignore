@@ -4,3 +4,7 @@ node_modules/
 .DS_Store
 monitor/dist/
 monitor/build/
+ngrok.exe
+ngrok*.log
+cloudflared.exe
+ngrok.yml

@@ -10,7 +10,8 @@ const rtcConfig = {
 let localStream = null, peerConnection = null, currentCode = null, isCreator = false, targetId = null;
 const $ = (id) => document.getElementById(id);
 
-function showScreen(screen) { document.querySelectorAll('.screen').forEach((el) => el.classList.toggle('active', el.id === `${screen}-screen`)); }
+function refreshIcons() { if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': 1.5 } }); }
+function showScreen(screen) { document.querySelectorAll('.screen').forEach((el) => el.classList.toggle('active', el.id === `${screen}-screen`)); refreshIcons(); }
 let notificationTimer;
 function showNotification(msg) { const el = $('notification'); el.textContent = msg; el.classList.add('show'); clearTimeout(notificationTimer); notificationTimer = setTimeout(() => el.classList.remove('show'), 3000); }
 async function getMedia() {
@@ -28,7 +29,7 @@ function createPeerConnection() {
   return peerConnection;
 }
 async function startOffer() { const pc = createPeerConnection(); const offer = await pc.createOffer(); await pc.setLocalDescription(offer); socket.emit('offer', { target: targetId, offer }); showScreen('call'); }
-function endCall(notifyServer = true) { if (notifyServer && currentCode) socket.emit('end-call'); peerConnection?.close(); peerConnection = null; localStream?.getTracks().forEach((track) => track.stop()); localStream = null; $('local-video').srcObject = null; $('remote-video').srcObject = null; $('video-placeholder').style.display = ''; currentCode = null; targetId = null; isCreator = false; showScreen('setup'); }
+function endCall(notifyServer = true) { if (notifyServer && currentCode) socket.emit('end-call'); peerConnection?.close(); peerConnection = null; localStream?.getTracks().forEach((track) => track.stop()); localStream = null; $('local-video').srcObject = null; $('remote-video').srcObject = null; $('video-placeholder').style.display = ''; currentCode = null; targetId = null; isCreator = false; $('mic-button').style.opacity = '1'; $('camera-button').style.opacity = '1'; showScreen('setup'); }
 
 $('create-button').onclick = async () => { try { await getMedia(); isCreator = true; socket.emit('create-session', ({ code }) => { currentCode = code; $('session-code').textContent = code; showScreen('waiting'); }); } catch (_) {} };
 $('join-button').onclick = async () => { const code = $('code-input').value.trim(); if (!/^\d{4}$/.test(code)) return showNotification('Введите 4-значный код'); try { await getMedia(); socket.emit('join-session', code, (result) => { if (result.error) return showNotification(result.error); currentCode = code; targetId = result.targetId; showScreen('call'); createPeerConnection(); }); } catch (_) {} };
@@ -42,3 +43,4 @@ socket.on('answer', async ({ answer }) => { if (peerConnection) await peerConnec
 socket.on('ice-candidate', async ({ candidate }) => { try { if (peerConnection) await peerConnection.addIceCandidate(candidate); } catch (_) {} });
 socket.on('call-ended', () => { showNotification('Собеседник завершил звонок'); endCall(false); });
 window.addEventListener('beforeunload', () => { if (currentCode) socket.emit('end-call'); });
+refreshIcons();

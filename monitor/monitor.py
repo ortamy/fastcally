@@ -4,7 +4,7 @@ from tkinter import ttk
 from datetime import datetime
 import socketio
 
-SERVER_URL = "http://localhost:3000"
+SERVER_URL = "https://localhost:3000/"
 
 class Monitor:
     def __init__(self, root):
