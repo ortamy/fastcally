@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
+body { min-height: 100vh; padding: 16px; display: flex; align-items: center; justify-content: center; color: #222; background: linear-gradient(135deg, #667eea, #764ba2); }
+.card { width: 100%; max-width: 480px; background: #fff; border-radius: 22px; padding: 28px 22px; box-shadow: 0 15px 45px #30205266; }
+.screen { display: none; opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; text-align: center; }
+.screen.active { display: block; opacity: 1; transform: translateY(0); }
+h1 { margin: 5px 0 8px; font-size: 42px; color: #667eea; } h2 { margin-top: 8px; } .subtitle { color: #777; margin-bottom: 34px; }
+label { display: block; text-align: left; color: #555; margin-bottom: 8px; }
+input { width: 100%; height: 54px; border: 2px solid #ddd; border-radius: 10px; text-align: center; font-size: 26px; letter-spacing: 8px; margin-bottom: 12px; }
+button { width: 100%; min-height: 50px; border: 0; border-radius: 10px; cursor: pointer; font-size: 17px; font-weight: bold; transition: transform .15s, opacity .15s; } button:active { transform: scale(.97); } button:disabled { opacity: .55; }
+.primary-button { background: #667eea; color: white; } .secondary-button { background: #eeeef8; color: #4d55a0; }
+.divider { margin: 24px 0; display: flex; align-items: center; gap: 12px; color: #999; } .divider:before, .divider:after { content: ''; height: 1px; background: #ddd; flex: 1; }
+.session-code { font-size: 48px; letter-spacing: 12px; font-weight: bold; color: #667eea; margin: 30px 0; }
+.notification { position: fixed; z-index: 10; top: 18px; left: 50%; transform: translate(-50%, -140%); background: #252536; color: white; padding: 13px 20px; border-radius: 24px; transition: transform .3s; max-width: 90%; text-align: center; } .notification.show { transform: translate(-50%, 0); }
+.call-screen { margin: -28px -22px; } .video-area { position: relative; width: 100%; min-height: 62vh; background: #171722; overflow: hidden; border-radius: 22px 22px 0 0; } #remote-video { width: 100%; height: 100%; min-height: 62vh; object-fit: cover; } #local-video { position: absolute; right: 12px; bottom: 12px; width: 100px; height: 75px; object-fit: cover; border: 2px solid white; border-radius: 8px; background: #333; } #video-placeholder { position: absolute; inset: 50% 0 auto; color: #ddd; }
+.controls { display: flex; gap: 14px; padding: 16px 22px 20px; background: #fff; border-radius: 0 0 22px 22px; } .control-button { width: auto; flex: 1; background: #eeeef8; font-size: 24px; } .control-button.hangup { background: #ef4444; color: white; }
+@media (max-width: 380px) { .controls { flex-direction: column; } .control-button { width: 100%; } }

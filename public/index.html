@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>FastCally — видеозвонки</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="notification" class="notification" role="alert"></div>
+  <main class="card">
+    <section id="setup-screen" class="screen active">
+      <h1>FastCally</h1><p class="subtitle">Видеозвонки без регистрации</p>
+      <button id="create-button" class="primary-button">Создать звонок</button>
+      <div class="divider"><span>или</span></div>
+      <label for="code-input">Введите код собеседника</label>
+      <input id="code-input" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="one-time-code">
+      <button id="join-button" class="secondary-button">Войти</button>
+    </section>
+    <section id="waiting-screen" class="screen">
+      <h2>Ожидание собеседника...</h2><p>Отправьте этот код собеседнику</p>
+      <div id="session-code" class="session-code"></div>
+      <button id="cancel-button" class="secondary-button">Отменить</button>
+    </section>
+    <section id="call-screen" class="screen call-screen">
+      <div class="video-area"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay playsinline muted></video><div id="video-placeholder">Ожидание видео...</div></div>
+      <div class="controls"><button id="mic-button" class="control-button" aria-label="Микрофон">🎤</button><button id="camera-button" class="control-button" aria-label="Камера">📹</button><button id="hangup-button" class="control-button hangup" aria-label="Положить трубку">📞</button></div>
+    </section>
+  </main>
+  <script src="/socket.io/socket.io.js"></script><script src="client.js"></script>
+</body>
+</html>
