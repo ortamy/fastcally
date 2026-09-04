@@ -8,3 +8,7 @@ ngrok.exe
 ngrok*.log
 cloudflared.exe
 ngrok.yml
+
+# Автономный режим
+start-tailscale.bat
+TAILSCALE-SETUP.md
