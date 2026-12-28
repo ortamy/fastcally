@@ -6,9 +6,8 @@
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/svg+xml" href="/assets/symbol-black.svg">
   <title>fastcally — видеозвонки</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/vendor/lucide.min.js"></script>
+  <script src="/vendor/qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -24,7 +23,7 @@
         <button id="create-button" class="action-button primary-button" type="button"><i data-lucide="video"></i><span data-i18n="createCall">Создать звонок</span></button>
         <div class="divider"><span data-i18n="or">или</span></div>
         <label for="code-input" data-i18n="partnerCode">Код собеседника</label>
-        <div class="code-field"><i data-lucide="log-in"></i><input id="code-input" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" autocomplete="one-time-code" aria-label="Четырёхзначный код"></div>
+        <div class="code-field"><i data-lucide="log-in"></i><input id="code-input" type="text" inputmode="text" maxlength="39" placeholder="Код приглашения" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Код приглашения"></div>
         <button id="join-button" class="action-button join-button" type="button"><span data-i18n="connect">Подключиться</span><i data-lucide="arrow-up-right"></i></button>
       </div>
       <div class="setup-footer"><p class="privacy-note"><i data-lucide="shield-check"></i><span data-i18n="privacy">Приватно · быстро · без аккаунта</span></p><div class="language-switcher" aria-label="Выбор языка"><button type="button" data-language="en">ENG</button><span>/</span><button type="button" data-language="ru">RUS</button></div></div>

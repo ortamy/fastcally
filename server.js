@@ -1,124 +1,201 @@
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
 
-const PORT = process.env.PORT || 3000;
-const app = express();
-const httpServer = http.createServer(app);
-const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET', 'POST'] } });
-const sessions = new Map();
 const RECONNECT_GRACE_MS = 45000;
-
-app.use(express.static(path.join(__dirname, 'public')));
-
-function sessionList() {
-  return [...sessions.entries()].map(([code, session]) => ({
-    code,
-    participants: session.participants.length,
-    createdAt: session.createdAt
-  }));
+const INVITE_TTL_MS = 10 * 60 * 1000;
+const MAX_SESSIONS = 1000;
+const TOKEN_RE = /^[0-9a-f]{32}$/;
+const secret = () => crypto.randomBytes(16).toString('hex');
+const normalise = value => typeof value === 'string' ? value.trim().toLowerCase().replace(/[- ]/g, '') : '';
+function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const hash = value => crypto.createHash('sha256').update(value).digest();
+  return crypto.timingSafeEqual(hash(a), hash(b));
 }
-
-function notifyMonitors() {
-  io.to('monitors').emit('sessions-updated', sessionList());
-}
-
-function findSessionBySocket(socketId) {
-  for (const [code, session] of sessions) {
-    if (session.participants.includes(socketId)) return { code, session };
+function createServer({ appOrigin = process.env.APP_ORIGIN, monitorToken = process.env.MONITOR_TOKEN,
+  reconnectGraceMs = RECONNECT_GRACE_MS, inviteTtlMs = INVITE_TTL_MS, attemptLimit = 12,
+  attemptWindowMs = 60000, now = Date.now } = {}) {
+  const app = express();
+  const httpServer = http.createServer(app);
+  function permittedOrigin(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true; // native/local clients still need an invite or monitor credential.
+    try {
+      const url = new URL(origin);
+      return appOrigin ? url.origin === new URL(appOrigin).origin :
+        ['http:', 'https:'].includes(url.protocol) && url.host === req.headers.host;
+    } catch (_) { return false; }
   }
-  return null;
-}
-
-function generateCode() {
-  let code;
-  do code = String(Math.floor(1000 + Math.random() * 9000));
-  while (sessions.has(code));
-  return code;
-}
-
-io.on('connection', (socket) => {
-  socket.on('create-session', (callback) => {
-    const code = generateCode();
-    sessions.set(code, { creator: socket.id, participants: [socket.id], createdAt: new Date().toISOString() });
-    socket.join(`session:${code}`);
-    if (typeof callback === 'function') callback({ code });
-    notifyMonitors();
+  const io = new Server(httpServer, {
+    allowRequest: (req, cb) => cb(null, permittedOrigin(req)),
+    maxHttpBufferSize: 256 * 1024
   });
-
-  socket.on('join-session', (rawCode, callback) => {
-    const code = String(rawCode || '').trim();
-    const session = sessions.get(code);
-    if (!session) return typeof callback === 'function' && callback({ error: 'Сессия не найдена' });
-    if (session.participants.length >= 2) return typeof callback === 'function' && callback({ error: 'Сессия уже занята' });
-    clearTimeout(session.cleanupTimer);
-    session.cleanupTimer = null;
-    session.participants.push(socket.id);
-    socket.join(`session:${code}`);
-    if (typeof callback === 'function') callback({ success: true, targetId: session.creator });
-    io.to(session.creator).emit('user-joined', { participantId: socket.id });
-    notifyMonitors();
+  const sessions = new Map();
+  const attempts = new Map();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('X-Frame-Options', 'DENY');
+    next();
   });
+  // Serve exactly the pinned browser assets; do not expose node_modules wholesale.
+  app.get('/vendor/lucide.min.js', (_req, res) => res.sendFile(path.join(__dirname, 'node_modules/lucide/dist/umd/lucide.min.js')));
+  app.get('/vendor/qrcode.min.js', (_req, res) => res.sendFile(path.join(__dirname, 'node_modules/qrcodejs/qrcode.min.js')));
+  app.use(express.static(path.join(__dirname, 'public')));
 
-  socket.on('rejoin-session', (rawCode, role, callback) => {
-    const code = String(rawCode || '').trim();
-    const session = sessions.get(code);
-    if (!session || !['creator', 'participant'].includes(role)) {
-      return typeof callback === 'function' && callback({ error: 'Сессия не найдена' });
+  function sessionList() {
+    return [...sessions.values()].map(session => ({
+      id: session.id,
+      participants: Number(Boolean(session.creator.socketId)) + Number(Boolean(session.participant?.socketId)),
+      createdAt: session.createdAt
+    }));
+  }
+  const monitors = io.of('/monitor');
+  monitors.use((socket, next) => {
+    if (!monitorToken || monitorToken.length < 32 || !sameSecret(socket.handshake.auth?.token, monitorToken)) {
+      return next(new Error('Unauthorized'));
     }
-    clearTimeout(session.cleanupTimer);
-    session.cleanupTimer = null;
-    if (role === 'creator') {
-      session.creator = socket.id;
-      session.participants = [socket.id, ...session.participants.filter((id) => id !== socket.id)].slice(0, 2);
-    } else {
-      if (session.participants.length < 2) session.participants.push(socket.id);
-      else session.participants[1] = socket.id;
-    }
-    socket.join(`session:${code}`);
-    const targetId = role === 'creator' ? session.participants[1] : session.creator;
-    if (typeof callback === 'function') callback({ success: true, targetId: targetId || null });
-    notifyMonitors();
+    next();
   });
+  monitors.on('connection', socket => socket.emit('sessions-updated', sessionList()));
+  const notify = () => monitors.emit('sessions-updated', sessionList());
+  function respond(callback, result) { if (typeof callback === 'function') callback(result); }
+  function fail(callback, error = 'Сессия не найдена') { respond(callback, { error }); }
+  function allowance(socket) {
+    const time = now();
+    // Use transport address, not untrusted X-Forwarded-For. A trusted tunnel can share this quota.
+    const key = socket.handshake.address || 'unknown';
+    let bucket = attempts.get(key);
+    if (!bucket || bucket.until <= time) {
+      if (attempts.size >= 10000) {
+        for (const [address, entry] of attempts) if (entry.until <= time) attempts.delete(address);
+        if (attempts.size >= 10000) return false;
+      }
+      bucket = { count: 0, until: time + attemptWindowMs };
+      attempts.set(key, bucket);
+    }
+    return ++bucket.count <= attemptLimit;
+  }
+  function membership(socket) {
+    const session = sessions.get(socket.data.code);
+    const role = socket.data.role;
+    if (!session || !role || session[role]?.socketId !== socket.id) return null;
+    return { session, role, peer: session[role === 'creator' ? 'participant' : 'creator'] };
+  }
+  function attach(socket, session, role) {
+    session[role].socketId = socket.id;
+    socket.data.code = session.code;
+    socket.data.role = role;
+  }
+  function remove(session, emitEnded = true) {
+    clearTimeout(session.inviteTimer);
+    for (const role of ['creator', 'participant']) {
+      const member = session[role];
+      clearTimeout(member?.timer);
+      const peer = member?.socketId && io.sockets.sockets.get(member.socketId);
+      if (peer && peer.data.code === session.code) {
+        delete peer.data.code;
+        delete peer.data.role;
+        if (emitEnded) peer.emit('call-ended');
+      }
+    }
+    sessions.delete(session.code);
+    notify();
+  }
 
-  for (const event of ['offer', 'answer', 'ice-candidate']) {
-    socket.on(event, (data = {}) => {
-      if (data.target) io.to(data.target).emit(event, { ...data, sender: socket.id });
+  io.on('connection', socket => {
+    socket.on('create-session', callback => {
+      if (!allowance(socket)) return fail(callback, 'Слишком много попыток');
+      if (membership(socket) || sessions.size >= MAX_SESSIONS) return fail(callback);
+      let code;
+      do code = secret(); while (sessions.has(code));
+      const session = { code, id: secret(), creator: { token: secret(), socketId: socket.id }, participant: null,
+        createdAt: new Date(now()).toISOString(), inviteExpires: now() + inviteTtlMs };
+      sessions.set(code, session);
+      attach(socket, session, 'creator');
+      session.inviteTimer = setTimeout(() => {
+        if (sessions.get(code) === session && !session.participant) remove(session);
+      }, inviteTtlMs);
+      session.inviteTimer.unref();
+      respond(callback, { code, resumeToken: session.creator.token });
+      notify();
     });
-  }
 
-  socket.on('end-call', () => {
-    const found = findSessionBySocket(socket.id);
-    if (!found) return;
-    io.to(`session:${found.code}`).emit('call-ended');
-    sessions.delete(found.code);
-    notifyMonitors();
+    socket.on('join-session', (rawCode, callback) => {
+      if (!allowance(socket)) return fail(callback, 'Слишком много попыток');
+      if (membership(socket)) return fail(callback);
+      const code = normalise(rawCode);
+      const session = TOKEN_RE.test(code) && sessions.get(code);
+      // Once used, the invite is no longer accepted, even during a participant disconnect.
+      if (!session || session.participant || !session.creator.socketId || session.inviteExpires <= now()) return fail(callback);
+      session.participant = { token: secret(), socketId: socket.id };
+      clearTimeout(session.inviteTimer);
+      attach(socket, session, 'participant');
+      respond(callback, { success: true, targetId: session.creator.socketId, resumeToken: session.participant.token });
+      io.to(session.creator.socketId).emit('user-joined', { participantId: socket.id });
+      notify();
+    });
+
+    socket.on('rejoin-session', (rawCode, token, callback) => {
+      if (!allowance(socket)) return fail(callback, 'Слишком много попыток');
+      const existing = membership(socket);
+      const code = normalise(rawCode);
+      const session = TOKEN_RE.test(code) && sessions.get(code);
+      if (!session || (existing && existing.session !== session)) return fail(callback);
+      const role = ['creator', 'participant'].find(role => sameSecret(token, session[role]?.token));
+      if (!role || (existing && existing.role !== role)) return fail(callback);
+      const member = session[role];
+      // A valid credential can resume only its own vacant slot; never displace a live socket.
+      if (member.socketId && member.socketId !== socket.id) return fail(callback);
+      clearTimeout(member.timer);
+      member.timer = null;
+      attach(socket, session, role);
+      const peerRole = role === 'creator' ? 'participant' : 'creator';
+      const peerId = session[peerRole]?.socketId || null;
+      respond(callback, { success: true, targetId: peerId });
+      if (peerId) io.to(peerId).emit('peer-rejoined', { participantId: socket.id });
+      notify();
+    });
+
+    for (const [event, field] of [['offer', 'offer'], ['answer', 'answer'], ['ice-candidate', 'candidate']]) {
+      socket.on(event, (data = {}) => {
+        const found = membership(socket);
+        if (!found || !data || typeof data !== 'object' || !found.peer?.socketId ||
+            data.target !== found.peer.socketId || !data[field] || typeof data[field] !== 'object') return;
+        io.to(found.peer.socketId).emit(event, { [field]: data[field], sender: socket.id });
+      });
+    }
+    socket.on('end-call', () => {
+      const found = membership(socket);
+      if (found) remove(found.session);
+    });
+    socket.on('disconnect', () => {
+      const found = membership(socket);
+      if (!found) return;
+      const { session, role } = found;
+      const member = session[role];
+      member.socketId = null;
+      member.timer = setTimeout(() => {
+        if (sessions.get(session.code) === session && !member.socketId) remove(session);
+      }, reconnectGraceMs);
+      member.timer.unref();
+      notify();
+    });
   });
 
-  socket.on('monitor-connect', () => {
-    socket.join('monitors');
-    socket.emit('sessions-updated', sessionList());
+  httpServer.on('close', () => {
+    for (const session of sessions.values()) remove(session, false);
   });
-
-  socket.on('disconnect', () => {
-    const found = findSessionBySocket(socket.id);
-    if (!found) return;
-    const { code, session } = found;
-    session.participants = session.participants.filter((id) => id !== socket.id);
-    if (session.creator === socket.id) session.creator = null;
-    session.cleanupTimer = setTimeout(() => {
-      if (sessions.get(code) !== session) return;
-      io.to(`session:${code}`).emit('call-ended');
-      sessions.delete(code);
-      notifyMonitors();
-    }, RECONNECT_GRACE_MS);
-    notifyMonitors();
+  return { app, httpServer, io };
+}
+if (require.main === module) {
+  const port = process.env.PORT || 3000;
+  createServer().httpServer.listen(port, '0.0.0.0', () => {
+    console.log(`FastCally listening on port ${port}`);
   });
-});
-
-httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`✅ Сервер запущен на порту ${PORT}`);
-  console.log(`📍 Локальный доступ: http://localhost:${PORT}`);
-  console.log(`🌐 ngrok доступ: запустите .\\ngrok.exe http 127.0.0.1:${PORT}`);
-});
+}
+module.exports = { createServer };

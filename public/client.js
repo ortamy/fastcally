@@ -7,18 +7,19 @@ const rtcConfig = {
     { urls: 'stun:stun.l.google.com:19302' }
   ]
 };
-let localStream = null, peerConnection = null, currentCode = null, isCreator = false, targetId = null;
+let localStream = null, peerConnection = null, currentCode = null, isCreator = false, targetId = null, resumeToken = null;
 let pendingIceCandidates = [], disconnectedTimer = null, reconnectTimer = null;
 const $ = (id) => document.getElementById(id);
 
 const translations = {
-  ru: { subtitle: 'автономные видеозвонки', createCall: 'Создать звонок', or: 'или', partnerCode: 'Код собеседника', connect: 'Подключиться', privacy: 'Приватно · быстро · без аккаунта', sessionCreated: 'Сессия создана', waitingForPartner: 'Ждём собеседника<span class="loading-dots">...</span>', shareCode: 'Отправьте этот код человеку,<br>с которым хотите поговорить', downloadQr: 'Скачать QR', cancelCall: 'Отменить звонок', live: 'В эфире', secure: 'Защищено', waitingVideo: 'Ожидание видео...', microphone: 'Микрофон', camera: 'Камера', end: 'Завершить', codeAria: 'Четырёхзначный код', callAria: 'Видеозвонок', invalidCode: 'Введите 4-значный код', mediaError: 'Не удалось получить доступ к камере и микрофону', startError: 'Не удалось начать звонок', connectionError: 'Ошибка соединения', partnerEnded: 'Собеседник завершил звонок', codeFilled: 'Код подставлен. Нажмите Подключиться', sessionNotFound: 'Сессия не найдена', sessionOccupied: 'Сессия уже занята' },
-  en: { subtitle: 'private video calls', createCall: 'Create a call', or: 'or', partnerCode: 'Partner code', connect: 'Connect', privacy: 'Private · fast · no account', sessionCreated: 'Session created', waitingForPartner: 'Waiting for your partner<span class="loading-dots">...</span>', shareCode: 'Send this code to the person<br>you want to talk to', downloadQr: 'Download QR', cancelCall: 'Cancel call', live: 'Live', secure: 'Secure', waitingVideo: 'Waiting for video...', microphone: 'Microphone', camera: 'Camera', end: 'End call', codeAria: 'Four-digit code', callAria: 'Video call', invalidCode: 'Enter a 4-digit code', mediaError: 'Could not access the camera and microphone', startError: 'Could not start the call', connectionError: 'Connection error', partnerEnded: 'Your partner ended the call', codeFilled: 'Code filled in. Press Connect', sessionNotFound: 'Session not found', sessionOccupied: 'Session is already occupied' }
+  ru: { subtitle: 'автономные видеозвонки', createCall: 'Создать звонок', or: 'или', partnerCode: 'Код собеседника', connect: 'Подключиться', privacy: 'Приватно · быстро · без аккаунта', sessionCreated: 'Сессия создана', waitingForPartner: 'Ждём собеседника<span class="loading-dots">...</span>', shareCode: 'Отправьте этот код человеку,<br>с которым хотите поговорить', downloadQr: 'Скачать QR', cancelCall: 'Отменить звонок', live: 'В эфире', secure: 'Защищено', waitingVideo: 'Ожидание видео...', microphone: 'Микрофон', camera: 'Камера', end: 'Завершить', codeAria: 'Код приглашения', callAria: 'Видеозвонок', invalidCode: 'Введите код приглашения (32 символа)', mediaError: 'Не удалось получить доступ к камере и микрофону', startError: 'Не удалось начать звонок', connectionError: 'Ошибка соединения', partnerEnded: 'Собеседник завершил звонок', codeFilled: 'Код подставлен. Нажмите Подключиться', sessionNotFound: 'Сессия не найдена', sessionOccupied: 'Сессия уже занята', tooMany: 'Слишком много попыток. Подождите минуту.' },
+  en: { subtitle: 'private video calls', createCall: 'Create a call', or: 'or', partnerCode: 'Partner code', connect: 'Connect', privacy: 'Private · fast · no account', sessionCreated: 'Session created', waitingForPartner: 'Waiting for your partner<span class="loading-dots">...</span>', shareCode: 'Send this code to the person<br>you want to talk to', downloadQr: 'Download QR', cancelCall: 'Cancel call', live: 'Live', secure: 'Secure', waitingVideo: 'Waiting for video...', microphone: 'Microphone', camera: 'Camera', end: 'End call', codeAria: 'Invitation code', callAria: 'Video call', invalidCode: 'Enter the 32-character invitation code', mediaError: 'Could not access the camera and microphone', startError: 'Could not start the call', connectionError: 'Connection error', partnerEnded: 'Your partner ended the call', codeFilled: 'Code filled in. Press Connect', sessionNotFound: 'Session not found', sessionOccupied: 'Session is already occupied', tooMany: 'Too many attempts. Wait a minute.' }
 };
 let language = localStorage.getItem('fastcally-language') || 'ru';
 function t(key) { return translations[language][key]; }
-function translateServerError(error) { return { 'Сессия не найдена': t('sessionNotFound'), 'Сессия уже занята': t('sessionOccupied') }[error] || error; }
+function translateServerError(error) { return { 'Сессия не найдена': t('sessionNotFound'), 'Сессия уже занята': t('sessionOccupied'), 'Слишком много попыток': t('tooMany') }[error] || error; }
 function applyLanguage() {
+  $('code-input').placeholder = t('codeAria');
   document.documentElement.lang = language;
   document.title = language === 'en' ? 'fastcally — video calls' : 'fastcally — видеозвонки';
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
@@ -43,8 +44,7 @@ async function getMedia() {
 function getJoinUrl(code) {
   const url = new URL(window.location.href);
   url.search = '';
-  url.hash = '';
-  url.searchParams.set('join', code);
+  url.hash = 'join=' + code;
   return url.toString();
 }
 function clearQrCode() {
@@ -59,7 +59,7 @@ function downloadQrCode() {
   const canvas = qr.querySelector('canvas');
   const image = qr.querySelector('img');
   const link = document.createElement('a');
-  link.download = `fastcally-${currentCode || 'qr'}.png`;
+  link.download = 'fastcally-invite.png';
   link.href = canvas ? canvas.toDataURL('image/png') : image?.src || '';
   if (link.href) link.click();
 }
@@ -69,10 +69,13 @@ function createPeerConnection() {
   localStream?.getTracks().forEach((track) => peerConnection.addTrack(track, localStream));
   peerConnection.onicecandidate = ({ candidate }) => { if (candidate && targetId) socket.emit('ice-candidate', { target: targetId, candidate }); };
   peerConnection.ontrack = ({ streams }) => { $('remote-video').srcObject = streams[0]; $('video-placeholder').style.display = 'none'; };
+  const activePeer = peerConnection;
   peerConnection.oniceconnectionstatechange = () => {
+    if (peerConnection !== activePeer) return;
     console.info('[WebRTC] ICE state:', peerConnection.iceConnectionState);
   };
   peerConnection.onconnectionstatechange = () => {
+    if (peerConnection !== activePeer) return;
     console.info('[WebRTC] connection state:', peerConnection.connectionState);
     if (peerConnection.connectionState === 'connected') {
       clearTimeout(disconnectedTimer);
@@ -107,19 +110,57 @@ async function flushIceCandidates() {
   }
 }
 async function startOffer() { const pc = createPeerConnection(); const offer = await pc.createOffer(); await pc.setLocalDescription(offer); socket.emit('offer', { target: targetId, offer }); showScreen('call'); }
-function endCall(notifyServer = true) { if (notifyServer && currentCode) socket.emit('end-call'); clearTimeout(disconnectedTimer); clearTimeout(reconnectTimer); disconnectedTimer = null; reconnectTimer = null; pendingIceCandidates = []; peerConnection?.close(); peerConnection = null; localStream?.getTracks().forEach((track) => track.stop()); localStream = null; $('local-video').srcObject = null; $('remote-video').srcObject = null; $('video-placeholder').style.display = ''; clearQrCode(); currentCode = null; targetId = null; isCreator = false; $('mic-button').style.opacity = '1'; $('camera-button').style.opacity = '1'; showScreen('setup'); }
+function endCall(notifyServer = true) { if (notifyServer && currentCode) socket.emit('end-call'); clearTimeout(disconnectedTimer); clearTimeout(reconnectTimer); disconnectedTimer = null; reconnectTimer = null; pendingIceCandidates = []; peerConnection?.close(); peerConnection = null; localStream?.getTracks().forEach((track) => track.stop()); localStream = null; $('local-video').srcObject = null; $('remote-video').srcObject = null; $('video-placeholder').style.display = ''; clearQrCode(); currentCode = null; targetId = null; resumeToken = null; isCreator = false; $('mic-button').style.opacity = '1'; $('camera-button').style.opacity = '1'; showScreen('setup'); }
 
-$('create-button').onclick = async () => { try { await getMedia(); isCreator = true; clearQrCode(); socket.emit('create-session', ({ code }) => { currentCode = code; $('session-code').textContent = code; generateQrCode(code); showScreen('waiting'); }); } catch (_) {} };
-$('join-button').onclick = async () => { const code = $('code-input').value.trim(); if (!/^\d{4}$/.test(code)) return showNotification(t('invalidCode')); try { await getMedia(); socket.emit('join-session', code, (result) => { if (result.error) return showNotification(translateServerError(result.error)); currentCode = code; targetId = result.targetId; showScreen('call'); createPeerConnection(); }); } catch (_) {} };
+const normalizeCode = value => value.trim().toLowerCase().replace(/[- ]/g, '');
+const validCode = code => /^[0-9a-f]{32}$/.test(code);
+function request(event, ...args) {
+  return new Promise((resolve, reject) => {
+    socket.timeout(8000).emit(event, ...args, (error, result) => error ? reject(error) : resolve(result));
+  });
+}
+let starting = false;
+async function beginCall(create) {
+  if (starting || currentCode) return;
+  const code = normalizeCode($('code-input').value);
+  if (!create && !validCode(code)) return showNotification(t('invalidCode'));
+  starting = true;
+  try {
+    await getMedia();
+    const result = create ? await request('create-session') : await request('join-session', code);
+    if (!result || result.error) {
+      endCall(false);
+      return showNotification(translateServerError(result?.error || t('startError')));
+    }
+    currentCode = create ? result.code : code;
+    resumeToken = result.resumeToken;
+    isCreator = create;
+    if (create) {
+      $('session-code').textContent = currentCode.match(/.{8}/g).join(' ');
+      generateQrCode(currentCode);
+      showScreen('waiting');
+    } else {
+      targetId = result.targetId;
+      showScreen('call');
+      createPeerConnection();
+    }
+  } catch (_) {
+    endCall(false);
+    showNotification(t('startError'));
+  } finally { starting = false; }
+}
+$('create-button').onclick = () => beginCall(true);
+$('join-button').onclick = () => beginCall(false);
 $('download-qr-button').onclick = downloadQrCode;
 $('cancel-button').onclick = () => endCall(); $('hangup-button').onclick = () => endCall();
 $('mic-button').onclick = () => { const track = localStream?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; $('mic-button').style.opacity = track.enabled ? '1' : '.45'; } };
 $('camera-button').onclick = () => { const track = localStream?.getVideoTracks()[0]; if (track) { track.enabled = !track.enabled; $('camera-button').style.opacity = track.enabled ? '1' : '.45'; } };
 
-socket.on('user-joined', async ({ participantId }) => { targetId = participantId; try { await startOffer(); } catch (_) { showNotification(t('startError')); } });
-socket.on('offer', async ({ offer, sender }) => { targetId = sender; const pc = createPeerConnection(); try { await pc.setRemoteDescription(offer); await flushIceCandidates(); const answer = await pc.createAnswer(); await pc.setLocalDescription(answer); socket.emit('answer', { target: targetId, answer }); showScreen('call'); } catch (_) { showNotification(t('connectionError')); } });
-socket.on('answer', async ({ answer }) => { if (peerConnection) { await peerConnection.setRemoteDescription(answer); await flushIceCandidates(); } });
-socket.on('ice-candidate', async ({ candidate }) => {
+socket.on('user-joined', async ({ participantId }) => { if (!currentCode || !isCreator) return; targetId = participantId; clearQrCode(); $('session-code').textContent = ''; try { await startOffer(); } catch (_) { showNotification(t('startError')); } });
+socket.on('offer', async ({ offer, sender }) => { if (!currentCode || sender !== targetId) return; const pc = createPeerConnection(); try { await pc.setRemoteDescription(offer); await flushIceCandidates(); const answer = await pc.createAnswer(); await pc.setLocalDescription(answer); socket.emit('answer', { target: targetId, answer }); showScreen('call'); } catch (_) { showNotification(t('connectionError')); } });
+socket.on('answer', async ({ answer, sender }) => { if (sender !== targetId) return; try { if (peerConnection) { await peerConnection.setRemoteDescription(answer); await flushIceCandidates(); } } catch (_) { showNotification(t('connectionError')); } });
+socket.on('ice-candidate', async ({ candidate, sender }) => {
+  if (!currentCode || sender !== targetId) return;
   if (!peerConnection?.remoteDescription) {
     pendingIceCandidates.push(candidate);
     return;
@@ -129,25 +170,36 @@ socket.on('ice-candidate', async ({ candidate }) => {
 socket.on('call-ended', () => { showNotification(t('partnerEnded')); endCall(false); });
 socket.on('disconnect', (reason) => { console.warn('[Socket.IO] disconnected:', reason); });
 socket.on('connect_error', (error) => { console.warn('[Socket.IO] connection error:', error.message); });
-socket.on('connect', () => {
-  if (!currentCode) return;
-  socket.emit('rejoin-session', currentCode, isCreator ? 'creator' : 'participant', (result) => {
-    if (result?.error) return endCall(false);
-    targetId = result.targetId;
-    if (!targetId) return;
-    peerConnection?.close();
-    peerConnection = null;
-    pendingIceCandidates = [];
-    if (isCreator) {
-      startOffer().catch(() => showNotification(t('startError')));
-    } else {
-      showScreen('call');
-      createPeerConnection();
-    }
-  });
+function reconnectPeer(participantId) {
+  targetId = participantId;
+  peerConnection?.close();
+  peerConnection = null;
+  pendingIceCandidates = [];
+  if (!targetId) return;
+  if (isCreator) {
+    startOffer().catch(() => showNotification(t('startError')));
+  } else {
+    showScreen('call');
+    createPeerConnection();
+  }
+}
+socket.on('peer-rejoined', ({ participantId }) => {
+  if (currentCode && resumeToken) reconnectPeer(participantId);
+});
+socket.on('connect', async () => {
+  if (!currentCode || !resumeToken) return;
+  try {
+    const result = await request('rejoin-session', currentCode, resumeToken);
+    if (!result || result.error) return endCall(false);
+    reconnectPeer(result.targetId);
+  } catch (_) { endCall(false); }
 });
 window.addEventListener('beforeunload', () => { if (currentCode) socket.emit('end-call'); });
-const joinCode = new URLSearchParams(window.location.search).get('join');
-if (/^\d{4}$/.test(joinCode || '')) { $('code-input').value = joinCode; showNotification(t('codeFilled')); }
+const joinCode = new URLSearchParams(window.location.hash.slice(1)).get('join');
+if (joinCode && validCode(normalizeCode(joinCode))) {
+  $('code-input').value = normalizeCode(joinCode);
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  showNotification(t('codeFilled'));
+}
 applyLanguage();
 refreshIcons();
