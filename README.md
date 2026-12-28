@@ -53,3 +53,7 @@ npm run lint
 Regression tests run against real loopback Socket.IO clients, exercising invite
 expiry and one-use, identity-bound reconnect, signaling isolation, rate-limit,
 monitor authentication and browser-origin restrictions.
+
+GitHub Actions runs the same locked install, syntax check and regression tests
+for pull requests into main and pushes to main on a public Ubuntu runner.
+The workflow is read-only and does not deploy anything.
