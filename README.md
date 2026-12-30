@@ -57,3 +57,51 @@ monitor authentication and browser-origin restrictions.
 GitHub Actions runs the same locked install, syntax check and regression tests
 for pull requests into main and pushes to main on a public Ubuntu runner.
 The workflow is read-only and does not deploy anything.
+
+## Telegram Mini App
+
+The same alpha application has a dedicated `/miniapp` entry point for
+Telegram. The normal browser version remains available at `/`.
+The Mini App uses the official [Telegram Mini Apps SDK](https://core.telegram.org/bots/webapps)
+only on that entry point (the root page still has no third-party JS),
+follows Telegram's theme, stable viewport and system/content safe areas,
+and uses Telegram's back button and close confirmation while a call is
+active. It provides explicit copy-code and browser-fallback controls.
+The invite remains one-use, expires after ten minutes and is not included
+in a Telegram deep-link query parameter: the host copies the code, shares
+it privately, and the guest pastes it in their own Mini App.
+No Telegram account information, contact list, access token or initData
+is transmitted to the FastCally server by the application. Telegram UI
+state is not authentication; session security remains invite-based.
+
+### Launch configuration (operator)
+
+1. Host the Node process behind TLS on a real HTTPS domain with WebSocket
+   forwarding. Set `APP_ORIGIN=https://your-domain.example` exactly;
+   use a single running instance for process-local call state. The app
+   URL is `https://your-domain.example/miniapp`, not a static GitHub
+   Pages URL. The repository does not provision hosting or a bot.
+2. In your existing Telegram bot's @BotFather settings, configure its
+   Main Mini App and/or menu button with the exact HTTPS `/miniapp` URL
+   (see [official bot settings](https://core.telegram.org/bots/features)).
+   No bot token is needed in FastCally for this account-free prototype.
+   Never put a token in front-end files or a public repository.
+3. Open the bot's Mini App from Telegram on Android and iOS, grant media
+   permission deliberately, create a session, copy the code to a trusted
+   second person, and paste/join on the other device. Test Telegram
+   Desktop and Telegram Web separately. Confirm video/audio, mute,
+   back/cancel and hang-up, theme change, keyboard and safe areas.
+4. On clients that do not expose camera/microphone WebRTC, use the
+   explicit **Open in browser** control before creating or joining.
+   It opens the ordinary HTTPS page and, if the guest has entered a
+   valid code, uses the URL fragment (never a query string). An active
+   session is not transferred into a different browser.
+
+Telegram Web framing is allowed only at the Mini App route and only
+for `https://web.telegram.org`; the normal browser page remains protected
+by X-Frame-Options DENY. Telegram's own embedded client must still allow
+camera/microphone (FastCally cannot override parent-frame or OS permission
+policy). A native Telegram client can suspend the WebView in the
+background; continuous background calling is not promised. TURN, real
+cross-network call QA, public hosting, and the live bot registration
+remain operator-dependent and are not provisioned by this PR.

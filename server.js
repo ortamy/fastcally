@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
@@ -45,6 +46,17 @@ function createServer({ appOrigin = process.env.APP_ORIGIN, monitorToken = proce
   // Serve exactly the pinned browser assets; do not expose node_modules wholesale.
   app.get('/vendor/lucide.min.js', (_req, res) => res.sendFile(path.join(__dirname, 'node_modules/lucide/dist/umd/lucide.min.js')));
   app.get('/vendor/qrcode.min.js', (_req, res) => res.sendFile(path.join(__dirname, 'node_modules/qrcodejs/qrcode.min.js')));
+  // Only this dedicated entry point loads Telegram's official SDK or permits
+  // Telegram Web framing. The ordinary site retains its DENY header.
+  const miniAppHtml = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8')
+    .replace('<!-- FASTCALLY_MINI_APP_SDK -->', '<script src="https://telegram.org/js/telegram-web-app.js?65"></script>');
+  app.get('/miniapp', (_req, res) => {
+    res.removeHeader('X-Frame-Options');
+    res.set('Content-Security-Policy', "frame-ancestors https://web.telegram.org; script-src 'self' https://telegram.org");
+    res.set('Permissions-Policy', 'camera=(self), microphone=(self)');
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(miniAppHtml);
+  });
   app.use(express.static(path.join(__dirname, 'public')));
 
   function sessionList() {
