@@ -2,16 +2,17 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/svg+xml" href="/assets/symbol-black.svg">
   <title>fastcally — видеозвонки</title>
+  <!-- FASTCALLY_MINI_APP_SDK -->
   <script src="/vendor/lucide.min.js"></script>
   <script src="/vendor/qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <div id="notification" class="notification" role="alert"></div>
@@ -19,6 +20,7 @@
     <section id="setup-screen" class="screen active" aria-labelledby="brand-name">
       <div class="brand-mark"><h1 id="brand-name"><img src="/assets/logotype-transparent.svg" alt="fastcally"></h1></div>
       <p class="subtitle" data-i18n="subtitle">автономные видеозвонки</p>
+      <p class="telegram-badge" data-i18n="telegramBadge">Telegram Mini App</p>
       <div class="setup-content">
         <button id="create-button" class="action-button primary-button" type="button"><i data-lucide="video"></i><span data-i18n="createCall">Создать звонок</span></button>
         <div class="divider"><span data-i18n="or">или</span></div>
@@ -26,6 +28,7 @@
         <div class="code-field"><i data-lucide="log-in"></i><input id="code-input" type="text" inputmode="text" maxlength="39" placeholder="Код приглашения" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Код приглашения"></div>
         <button id="join-button" class="action-button join-button" type="button"><span data-i18n="connect">Подключиться</span><i data-lucide="arrow-up-right"></i></button>
       </div>
+      <div id="telegram-fallback" class="telegram-fallback"><p data-i18n="telegramPermissionHint">Разрешите доступ к камере и микрофону. Если Telegram не поддерживает видео, откройте браузер.</p><button id="open-browser-button" class="text-button" type="button"><i data-lucide="external-link"></i><span data-i18n="openBrowser">Открыть в браузере</span></button></div>
       <div class="setup-footer"><p class="privacy-note"><i data-lucide="shield-check"></i><span data-i18n="privacy">Приватно · быстро · без аккаунта</span></p><div class="language-switcher" aria-label="Выбор языка"><button type="button" data-language="en">ENG</button><span>/</span><button type="button" data-language="ru">RUS</button></div></div>
     </section>
     <section id="waiting-screen" class="screen waiting-screen" aria-labelledby="waiting-title">
@@ -33,6 +36,8 @@
       <p class="eyebrow" data-i18n="sessionCreated">Сессия создана</p><h2 id="waiting-title" data-i18n="waitingForPartner">Ждём собеседника<span class="loading-dots">...</span></h2>
       <p class="muted-copy" data-i18n="shareCode">Отправьте этот код человеку,<br>с которым хотите поговорить</p>
       <div id="session-code" class="session-code" aria-label="Код сессии"></div>
+      <button id="copy-invite-button" class="action-button primary-button copy-invite" type="button"><i data-lucide="copy"></i><span data-i18n="copyInvite">Скопировать код</span></button>
+      <p class="invite-hint muted-copy" data-i18n="inviteHint">Код действует 10 минут. Отправьте его только собеседнику.</p>
       <div class="qr-share">
         <div id="session-qr" class="session-qr" aria-label="QR-код для подключения"></div>
         <button id="download-qr-button" class="text-button" type="button"><i data-lucide="download"></i><span data-i18n="downloadQr">Скачать QR</span></button>
@@ -42,9 +47,9 @@
     <section id="call-screen" class="screen call-screen" aria-label="Видеозвонок">
       <div class="call-topbar"><span class="live-indicator"><span></span><span data-i18n="live">В эфире</span></span><span class="secure-label"><i data-lucide="lock"></i><span data-i18n="secure">Защищено</span></span></div>
       <div class="video-area"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay playsinline muted></video><div id="video-placeholder"><i data-lucide="video-off"></i><span data-i18n="waitingVideo">Ожидание видео...</span></div></div>
-      <div class="controls"><button id="mic-button" class="control-button" type="button" aria-label="Микрофон"><i data-lucide="mic"></i><span class="control-label" data-i18n="microphone">Микрофон</span></button><button id="camera-button" class="control-button" type="button" aria-label="Камера"><i data-lucide="video"></i><span class="control-label" data-i18n="camera">Камера</span></button><button id="hangup-button" class="control-button hangup" type="button" aria-label="Завершить звонок"><i data-lucide="phone-off"></i><span class="control-label" data-i18n="end">Завершить</span></button></div>
+      <div class="controls"><button id="mic-button" class="control-button" type="button" aria-pressed="false" aria-label="Микрофон"><i data-lucide="mic"></i><span class="control-label" data-i18n="microphone">Микрофон</span></button><button id="camera-button" class="control-button" type="button" aria-pressed="false" aria-label="Камера"><i data-lucide="video"></i><span class="control-label" data-i18n="camera">Камера</span></button><button id="hangup-button" class="control-button hangup" type="button" aria-label="Завершить звонок"><i data-lucide="phone-off"></i><span class="control-label" data-i18n="end">Завершить</span></button></div>
     </section>
   </main>
-  <script src="/socket.io/socket.io.js"></script><script src="client.js"></script>
+  <script src="/socket.io/socket.io.js"></script><script src="/miniapp.js"></script><script src="/client.js"></script>
 </body>
 </html>
